@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Mastery Loop Quiz</title>
+<style>
+  :root{
+    --bg:#0b0d10; --card:#0f1114; --muted:#9aa3ad; --accent:#6ce1b6;
+    --danger:#ff6b6b; --glass: rgba(255,255,255,0.03);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#050607, var(--bg));color:#e6eef3}
+  .wrap{max-width:920px;margin:36px auto;padding:20px}
+  .card{background:linear-gradient(180deg,var(--card),#0b0c0f);border-radius:12px;padding:20px;box-shadow:0 6px 20px rgba(0,0,0,.6)}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+  h1{font-size:18px;margin:0;color:var(--accent)}
+  .meta{font-size:12px;color:var(--muted)}
+  .progress{height:10px;background:var(--glass);border-radius:999px;overflow:hidden;margin-top:10px}
+  .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#69d6b0);width:0%}
+  .qbox{margin-top:18px}
+  .qnum{font-size:13px;color:var(--muted)}
+  .question{font-size:20px;margin:8px 0 18px}
+  .choices{display:grid;gap:10px}
+  .choice{background:transparent;border:1px solid rgba(255,255,255,0.04);padding:12px;border-radius:10px;cursor:pointer;transition:transform .06s,box-shadow .06s;text-align:left}
+  .choice:hover{transform:translateY(-3px);box-shadow:0 8px 18px rgba(0,0,0,.6)}
+  .choice.disabled{opacity:.5;cursor:not-allowed}
+  .choice.correct{outline:2px solid rgba(108,225,182,.18);box-shadow:0 8px 30px rgba(108,225,182,.06)}
+  .choice.wrong{outline:2px solid rgba(255,107,107,.12)}
+  .footer{display:flex;justify-content:space-between;align-items:center;margin-top:16px;gap:12px}
+  .small{font-size:13px;color:var(--muted)}
+  .controls{display:flex;gap:8px;align-items:center}
+  button{background:transparent;border:1px solid rgba(255,255,255,.06);padding:8px 12px;border-radius:8px;color:var(--muted);cursor:pointer}
+  button.primary{background:linear-gradient(90deg,var(--accent),#49cfa0);color:#031010;border:none}
+  .explain{margin-top:14px;padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);font-size:13px;color:var(--muted);white-space:pre-wrap}
+  .msg{padding:10px;border-radius:8px;margin-top:12px;font-size:14px}
+  .msg.ok{background:rgba(108,225,182,.06);color:var(--accent)}
+  .msg.fail{background:rgba(255,107,107,.04);color:var(--danger)}
+  .rightcount{font-weight:600;color:var(--accent)}
+  .reset{font-size:12px;color:var(--muted);text-decoration:underline;cursor:pointer;background:none;border:0}
+  footer{margin-top:18px;text-align:center;color:var(--muted);font-size:12px}
+  @media (max-width:560px){.wrap{padding:12px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <header>
+      <div>
+        <h1>Mastery Loop Quiz</h1>
+        <div class="meta">Correct = advance. Wrong = back to last checkpoint. Checkpoint every 10 correct answers.</div>
+        <div class="progress" aria-hidden><i id="progressBar"></i></div>
+      </div>
+      <div style="text-align:right">
+        <div class="meta">Total: <strong id="totalCount">0</strong></div>
+        <div class="meta">Checkpoint index: <span id="checkpointLabel">0</span></div>
+      </div>
+    </header>
+
+    <div class="qbox card-inner">
+      <div class="qnum small" id="qnum">Q 1 / 1</div>
+      <div class="question" id="question">Loading...</div>
+      <div class="choices" id="choices"></div>
+
+      <div class="explain" id="explain" style="display:none"></div>
+
+      <div class="footer">
+        <div class="small">Streak: <span id="streak">0</span> · Completed: <span id="completed">0</span></div>
+        <div class="controls">
+          <button id="showAnswerBtn">Show Answer</button>
+          <button id="resetBtn" class="primary">Reset Progress</button>
+        </div>
+      </div>
+
+      <div id="messageArea"></div>
+    </div>
+  </div>
+
+  <footer>
+    Single-file. Progress saved in browser localStorage.
+  </footer>
+</div>
+
+<script>
+/* FLAT LIST OF ALL QUESTIONS (no modules). */
+const questions = [
+  {question: "Which of the following best describes the focus of network administration?", choices: ["Managing individual computers regardless of network connection","Maintaining network infrastructure devices like routers and switches","Designing user interfaces for software applications","Developing network security policies only"], answer: 1, explanation: "Network administration primarily involves managing network infrastructure devices such as routers and switches and overseeing PCs within a network."},
+  {question: "Which statement accurately differentiates system administration from network administration?", choices: ["System administration deals with network devices, while network administration deals with computer hardware.","System administration typically manages individual computers (connected or not), whereas network administration focuses on network devices.","System administration only deals with cloud services, network administration only with LAN.","System administration is about software installation, network administration is about hardware installation."], answer: 1, explanation: "System administration typically refers to managing computers (whether connected to a network or not), while network administration emphasizes managing network devices like routers and switches."},
+  {question: "What is one key challenge in system administration?", choices: ["Ensuring a comfortable environment for end-users","Writing front-end code for web applications","Designing graphical user interfaces","Developing new programming languages"], answer: 0, explanation: "One key challenge in system administration is ensuring a comfortable and productive environment for end-users, plus tasks like security planning and troubleshooting."},
+  {question: "What is Microsoft Active Directory (AD) primarily used for?", choices: ["Managing network routers and switches","Centralizing the management of user accounts and devices within a domain","Developing database applications","Encrypting web traffic"], answer: 1, explanation: "Active Directory centralizes management and control of user accounts and devices within an IT domain."},
+  {question: "In Active Directory, what is a domain?", choices: ["A physical location of the server","A network of computers sharing the same OS","A logical group of network objects (e.g., users, devices) that share the same AD database","An IP subnet in a network"], answer: 2, explanation: "A domain is a logical group of network objects that share the same Active Directory database."},
+  {question: "What does a Domain Controller (DC) do in Active Directory?", choices: ["Acts as a web server for hosting intranet sites","Handles authentication and authorization requests such as logins","Routes packets between different subnets","Enforces encryption on all network traffic"], answer: 1, explanation: "A Domain Controller runs Active Directory and handles authentication and authorization (user logins, kerberos, etc.)."},
+  {question: "What does 'Identity and Access (IDA)' refer to in Active Directory?", choices: ["A type of network protocol","Users, computers, services, and groups with assigned permissions","A security certificate used for single sign-on","A backup mechanism for Active Directory"], answer: 1, explanation: "IDA covers the identities (users, computers, services) and their access rights and permissions."},
+  {question: "In Active Directory, what is authentication?", choices: ["Determining whether to grant access to a resource","Verifying a user's identity using credentials like username and password","Encrypting user passwords","Logging all user activities"], answer: 1, explanation: "Authentication verifies a user's identity via credentials such as username and password."},
+  {question: "In Active Directory, what is authorization?", choices: ["Creating a new user account","Verifying user identity via credentials","Determining whether a user is granted or denied access to requested resources","Logging a user out of the system"], answer: 2, explanation: "Authorization decides whether an authenticated user is allowed to access a requested resource."},
+  {question: "What does Single Sign-On (SSO) allow in an Active Directory domain?", choices: ["Users to log in once and access multiple resources without re-authenticating","Servers to share their operating system licenses","Automatic updates of all software on domain clients","Distribution of IP addresses from a single point"], answer: 0, explanation: "SSO lets users authenticate once and access multiple resources without re-entering credentials within the domain context."},
+  {question: "Which of the following is NOT a main function of Active Directory?", choices: ["Authenticating and authorizing users and computers","Managing permissions to network resources","Applying security policies via Group Policy","Acting as a network router"], answer: 3, explanation: "AD handles authentication, authorization, permissions, and policies. It does not act as a network router."},
+  {question: "In the provided AD lab setup, what operating system is specified for the domain controller (DC-Server) virtual machine?", choices: ["Windows Server 2019 or 2022","Linux Ubuntu Server","Windows 10 Professional","macOS Monterey"], answer: 0, explanation: "The DC-Server virtual machine is specified to run Windows Server 2019 or 2022."},
+  {question: "What is the role of the 'Client-PC' virtual machine in the AD lab setup?", choices: ["It serves as a backup domain controller","It joins the domain to test login and domain services","It hosts public DNS services","It acts as a DHCP server for the network"], answer: 1, explanation: "The Client-PC is used to join the domain and test logins and domain services."},
+  {question: "What is an Organizational Unit (OU) in Active Directory?", choices: ["A type of network cable","A logical container within Active Directory that groups related objects","A command-line tool for managing users","A physical storage partition on the server"], answer: 1, explanation: "An OU is a logical container that groups related AD objects for management and policy application."},
+  {question: "Which of the following is a benefit of using an Organizational Unit (OU)?", choices: ["It requires a separate operating system for each OU","It is the largest scope of management in AD","It is the smallest unit for assigning directory permissions","It automatically backs up all user data"], answer: 2, explanation: "An OU is the smallest unit for assigning directory permissions and delegating administration."},
+  {question: "Which user accounts are present by default in a new Active Directory domain?", choices: ["Admin and Operator","Root and Admin","Administrator and Guest","User and Service"], answer: 2, explanation: "Active Directory includes default Administrator and Guest accounts."},
+  {question: "In a user's properties, under which tab can you find the account's logon name and password options?", choices: ["General","Account","Organization","Telephones"], answer: 1, explanation: "The Account tab contains logon names, password options, and related account settings."},
+  {question: "When should you disable an Active Directory account instead of deleting it?", choices: ["When the user is permanently leaving the company","When temporarily suspending access to preserve the account's SID for reactivation","When the account needs a password reset","When changing the account's username"], answer: 1, explanation: "Disable an account to temporarily suspend access while preserving the SID for possible reactivation."},
+  {question: "What happens if you delete an Active Directory account and then recreate it with the same username?", choices: ["The new account retains the original SID and all previous settings","A completely new account is created with a new SID","The original account is restored from recycle bin","Deleting an account does not affect its username"], answer: 1, explanation: "Deleting removes the SID. Recreating a user with the same name creates a new account with a new SID."},
+  {question: "After creating a user account in Active Directory, how can you move it to a specific Organizational Unit (OU)?", choices: ["By editing the user account's properties","By dragging and dropping the user into the OU folder","By renaming the user account","By running the 'movetool' command"], answer: 1, explanation: "You can drag and drop the user into the desired OU in Active Directory Users and Computers."},
+
+  {question: "Which OSI model layer is responsible for data encryption and compression?", choices: ["Application Layer","Presentation Layer","Network Layer","Data Link Layer"], answer: 1, explanation: "The Presentation layer handles data translation, encryption, and compression."},
+  {question: "Which OSI model layer establishes, manages, and terminates communication sessions?", choices: ["Session Layer","Transport Layer","Network Layer","Physical Layer"], answer: 0, explanation: "The Session layer manages sessions: establishment, control, and termination."},
+  {question: "Which OSI model layer is responsible for routing and addressing packets across networks?", choices: ["Network Layer","Session Layer","Transport Layer","Presentation Layer"], answer: 0, explanation: "The Network layer handles routing, addressing, and forwarding."},
+  {question: "What is the PDU name used at the Network layer during data encapsulation?", choices: ["Segment","Frame","Packet","Bit"], answer: 2, explanation: "The Network layer PDU is a Packet."},
+  {question: "What PDU is used at the Data Link layer in the OSI model?", choices: ["Data","Packet","Frame","Segment"], answer: 2, explanation: "Frames are the Data Link layer PDU."},
+  {question: "What PDU is associated with the Transport layer in the OSI model?", choices: ["Segment","Frame","Packet","Bit"], answer: 0, explanation: "The Transport layer divides data into Segments."},
+  {question: "In OSI encapsulation, what PDU is sent to the Physical layer?", choices: ["Data","Bits","Packets","Frames"], answer: 1, explanation: "The Physical layer transmits Bits."},
+  {question: "What is a key function of the transport layer in the OSI model?", choices: ["Forwarding packets between networks","Ensuring reliable data delivery and managing end-to-end connections","Translating data formats","Controlling physical media"], answer: 1, explanation: "The Transport layer ensures reliable delivery, sequencing, and end-to-end connections."},
+  {question: "Which OSI model layer is responsible for end-to-end data transport and segmentation?", choices: ["Network Layer","Transport Layer","Session Layer","Data Link Layer"], answer: 1, explanation: "Transport layer handles segmentation and end-to-end reliability."},
+  {question: "Why was the OSI reference model developed?", choices: ["To provide a detailed implementation of network protocols","To standardize the format of all network packets","To define a list of functions and services at each layer without prescribing how to implement them","To replace the TCP/IP model with a single protocol stack"], answer: 2, explanation: "OSI defines functions and services per layer without mandating implementation."},
+  {question: "What is encapsulation in networking?", choices: ["The process of converting data into binary format","Wrapping data with protocol-specific information at each layer of the network model","Encrypting data end-to-end","Routing packets to their destination"], answer: 1, explanation: "Encapsulation wraps data with headers/trailers as it passes down the stack."},
+  {question: "Which of the following describes a full-duplex transmission mode?", choices: ["Only one device can transmit at a time","Devices can send and receive simultaneously","It is used only in wireless networks","It requires two separate channels for sending data"], answer: 1, explanation: "Full-duplex allows simultaneous send and receive."},
+  {question: "In half-duplex transmission mode, how do devices communicate?", choices: ["Devices can send and receive simultaneously","Only one device can transmit at a time on a shared path","Communication is only one-way from sender to receiver","Devices switch roles between sender and receiver automatically"], answer: 1, explanation: "Half-duplex allows only one device to transmit at a time on the shared medium."},
+  {question: "What does unicast transmission mean?", choices: ["One-to-one delivery to a single host","One-to-all delivery to all hosts","One-to-many delivery to a specific group","Broadcasting to the entire internet"], answer: 0, explanation: "Unicast is one-to-one communication."},
+  {question: "What is multicast transmission?", choices: ["One-to-one delivery to a single host","One-to-all delivery to all hosts","One-to-many delivery to a specific group of hosts","Multiplexing data streams"], answer: 2, explanation: "Multicast sends to a specific group of hosts."},
+  {question: "What does broadcast mean in network communication?", choices: ["Sending a message to all hosts on the network","Sending a message to a single host","Sending multiple messages sequentially","Dividing data into smaller packets"], answer: 0, explanation: "Broadcast sends to all hosts on the local network."},
+  {question: "Which part of an IP address identifies the specific device on a network?", choices: ["Network portion (prefix)","Host portion (Interface ID)","Subnet mask","Default gateway"], answer: 1, explanation: "The host portion (Interface ID) identifies the device within the network."},
+  {question: "What remains constant when an IP packet is sent across multiple networks?", choices: ["The destination MAC address","The IP address (both source and destination)","The source MAC address","The data link frame content"], answer: 1, explanation: "IP addresses remain constant end-to-end; MACs change per hop."},
+  {question: "Which addresses change at each hop as data travels across networks?", choices: ["IP addresses","MAC addresses (Data Link layer addresses)","Port numbers","Subnet masks"], answer: 1, explanation: "MAC addresses change at each hop; IP addresses remain end-to-end."},
+  {question: "What term describes the transport layer's ability to support multiple simultaneous sessions over a network connection?", choices: ["Multicasting","Multiplexing","Encapsulation","Segmentation"], answer: 1, explanation: "Multiplexing allows multiple sessions to share the same transport channel."},
+
+  {question: "What does TCP stand for in networking?", choices: ["Transmission Control Protocol","Transport Control Protocol","Transmission Communication Protocol","Traffic Control Protocol"], answer: 0, explanation: "TCP = Transmission Control Protocol."},
+  {question: "What does UDP stand for?", choices: ["User Data Protocol","Universal Datagram Protocol","User Datagram Protocol","Unified Data Protocol"], answer: 2, explanation: "UDP = User Datagram Protocol."},
+  {question: "Which transport protocol provides reliable, connection-oriented communication?", choices: ["TCP","UDP","IP","ICMP"], answer: 0, explanation: "TCP provides reliable, connection-oriented communication with sequencing and retransmission."},
+  {question: "Which transport protocol provides connectionless, best-effort communication without guaranteed delivery?", choices: ["TCP","UDP","FTP","HTTP"], answer: 1, explanation: "UDP is connectionless and best-effort, used where speed matters."},
+  {question: "Which protocol is typically used for reliable delivery of data over a network?", choices: ["UDP","TCP","IP","Ethernet"], answer: 1, explanation: "TCP is used for reliable delivery with acknowledgments and retransmission."},
+  {question: "Which protocol is used for quick, connectionless transmissions (e.g., DNS or streaming) over a network?", choices: ["IP","UDP","TCP","SSH"], answer: 1, explanation: "UDP is used for quick, connectionless transmissions like DNS and streaming."},
+  {question: "How does the TCP/IP model differ from the OSI model?", choices: ["It has more layers than OSI","It is purely theoretical and not used in practice","It focuses on layers by name and is more practical, not strictly following OSI's seven layers","It encrypts data end-to-end at the network layer"], answer: 2, explanation: "The TCP/IP model is a practical stack with different layer grouping than OSI's seven-layer reference."},
+  {question: "Which OSI layer provides network services directly to user applications?", choices: ["Transport Layer","Application Layer","Presentation Layer","Session Layer"], answer: 1, explanation: "The Application layer provides services directly to applications."},
+  {question: "Which layer of the OSI model includes physical addressing (MAC) and error detection?", choices: ["Network Layer","Data Link Layer","Physical Layer","Session Layer"], answer: 1, explanation: "Data Link layer includes MAC addressing and error detection."},
+  {question: "Which OSI layer is responsible for the actual transmission of raw bits over a physical medium?", choices: ["Data Link Layer","Network Layer","Physical Layer","Transport Layer"], answer: 2, explanation: "The Physical layer handles raw bit transmission."},
+  {question: "Which of the following object types cannot be directly contained within an Active Directory OU?", choices: ["User accounts","Computer accounts","Printers","Network switches/routers"], answer: 3, explanation: "OUs contain AD objects like users, computers, printers; physical network hardware is not an AD object."},
+
+  {question: "How do you create a new Organizational Unit (OU) in Active Directory Users and Computers?", choices: ["Right-click on the domain name and select New > Organizational Unit","Click on the Users folder and select New > OU","Use the 'dsmgmt' command in PowerShell","Drag and drop a new folder onto the domain"], answer: 0, explanation: "Right-click the domain node, choose New → Organizational Unit."},
+  {question: "Which of the following names could be an example of an Organizational Unit (OU) in Active Directory?", choices: ["Sales","192.168.1.0/24","Office Printer 1","Everyone"], answer: 0, explanation: "OUs commonly mirror business units such as 'Sales'."},
+  {question: "Which of the following is a benefit of using Organizational Units (OUs) in Active Directory?", choices: ["They cannot be moved once created","They allow delegated administration and policy application at a granular level","They automatically encrypt all data in the domain","They replace the need for user accounts"], answer: 1, explanation: "OUs enable delegated admin and targeted policy application."},
+  {question: "Where in Active Directory Users and Computers do you right-click to create a new user account?", choices: ["The Domain node","The Users container","The Computers container","Any OU"], answer: 1, explanation: "Right-click 'Users' or any OU and select New → User."},
+  {question: "What is the smallest Active Directory object you can delegate administrative control over?", choices: ["A single attribute of a user account","An Organizational Unit (OU)","A domain","A network printer"], answer: 1, explanation: "An OU is the smallest unit typically used for delegation."},
+  {question: "Which of the following is NOT a type of object that can be stored within an OU?", choices: ["User account","Group","Computer account","Email domain"], answer: 3, explanation: "Email domains are not AD objects stored inside OUs."},
+  {question: "Which action would you use to add an existing user account to an OU after creating the account?", choices: ["Edit the user's properties and select the OU","Drag and drop the user account into the OU in ADUC","Remove and recreate the user within the OU","Use the 'net move' command in CMD"], answer: 1, explanation: "Drag-and-drop the user into the desired OU in ADUC."},
+  {question: "Which tab in a user's AD account properties would you use to specify the user's home address or office location?", choices: ["Address","Organization","General","Account"], answer: 0, explanation: "The Address tab includes office and home address fields."},
+  {question: "What type of information would you enter on the 'General' tab of a user's properties in ADUC?", choices: ["Basic account info like first name and last name","Logon hours and workstation restrictions","Group memberships","Software restrictions"], answer: 0, explanation: "General contains basic identity fields such as given name and display name."},
+  {question: "According to best practices, where should disabled user accounts be placed in Active Directory?", choices: ["In the Users container","In a dedicated 'Disabled' OU","In the Domain Controllers OU","In the Computers container"], answer: 1, explanation: "Moving disabled accounts to a 'Disabled' OU helps separate them and preserve SIDs."},
+  {question: "Which of the following is NOT a valid method for joining a Windows client to an AD domain?", choices: ["Using the 'Change' button in System Properties and choosing 'Member of Domain'","Joining from the command line with 'net join domain'","Joining through the 'Settings' → 'Accounts' UI","Using Server Manager → Remote Desktop Services"], answer: 3, explanation: "Server Manager → RDS is not used for joining a client to a domain."},
+  {question: "Which of the following is the correct group policy setting to block all USB removable storage classes?", choices: ["Enable 'All Removable Storage classes: Deny all access' under Administrative Templates","Disable the 'USB Storage Device' policy under User Configuration","Enable the 'Deny USB Devices' under Windows Settings","Delete USB device drivers from the DC"], answer: 0, explanation: "Enable 'All Removable Storage classes: Deny all access' under Computer Configuration → Administrative Templates → System → Removable Storage Access."},
+  {question: "Which section of a Group Policy is used to customize Windows behaviors like logon/logoff or shutdown?", choices: ["Software Settings","Windows Settings","Administrative Templates","Security Settings"], answer: 1, explanation: "Windows Settings contains scripts and system behavior options like logon/logoff."},
+  {question: "Which Group Policy section contains the settings for desktop and control panel options?", choices: ["Software Settings","Administrative Templates","Windows Settings","System Settings"], answer: 1, explanation: "Administrative Templates control desktop and control panel options under User/Computer Configuration."},
+  {question: "Which tool path would you follow to access the Group Policy Management Console on a Windows Server?", choices: ["Server Manager → Tools → Group Policy Management","Control Panel → Group Policy","Start Menu → Internet Explorer","Settings → Group Policy Editor"], answer: 0, explanation: "Open Server Manager, then Tools → Group Policy Management."},
+  {question: "When deploying software via Group Policy, which GPO section is used to add new software packages?", choices: ["User Configuration → Software Settings → Software Installation","Computer Configuration → Software Settings → Software Installation","Administrative Templates → Software Installation","Windows Settings → Application Deployment"], answer: 1, explanation: "Software packages are added under Computer Configuration → Policies → Software Settings → Software Installation."},
+  {question: "Where in Group Policy would you configure a desktop wallpaper setting for users?", choices: ["Computer Configuration → Windows Settings → Wallpaper","User Configuration → Administrative Templates → Desktop → Desktop Wallpaper","User Configuration → Software Settings → Wallpaper","Computer Configuration → System Settings → Wallpaper"], answer: 1, explanation: "Set wallpaper under User Configuration → Administrative Templates → Desktop → Desktop Wallpaper."},
+  {question: "In Group Policy, what does the 'Enabled' state indicate for a setting?", choices: ["The setting is configured and active","The setting is turned off","The setting uses default values","The setting will not be applied"], answer: 0, explanation: "'Enabled' means the setting is configured and will be applied."},
+  {question: "How many main configuration categories are there under each of Computer or User Configuration in a Group Policy Object, as listed in the content?", choices: ["2","3","4","5"], answer: 1, explanation: "There are three: Software Settings, Windows Settings, and Administrative Templates."},
+
+  {question: "On a local Ethernet network, which addresses are used for the source and destination in data link layer frames?", choices: ["IP addresses","MAC addresses","Port numbers","Domain names"], answer: 1, explanation: "MAC addresses are used at the Data Link layer for source and destination on the local network."},
+  {question: "When a computer on a LAN sends data to a host on a different network, what is placed in the frame's destination MAC address field?", choices: ["The destination host's MAC address","The source host's MAC address","The default gateway (router) MAC address","A broadcast MAC address"], answer: 2, explanation: "Frames destined for another network use the default gateway's MAC as the frame destination."},
+  {question: "According to the OSI model, what is the Protocol Data Unit (PDU) called at the Application layer?", choices: ["Data","Packet","Frame","Bit"], answer: 0, explanation: "At the Application layer the PDU is typically referred to as Data."},
+  {question: "Which transport layer feature allows resending only those segments that failed to arrive?", choices: ["Windowing","Multiplexing","Efficient retransmission","Flow control"], answer: 2, explanation: "Transport protocols use selective retransmission to resend only lost segments."},
+  {question: "In Active Directory, what is delegated administration?", choices: ["A feature that allows giving limited administration rights over specific OUs","A method for distributing software","A type of user account","A group policy setting for delegation"], answer: 0, explanation: "Delegated administration allows assigning limited admin rights over specific OUs."},
+  {question: "In AD user account properties, where do you configure which workstations a user is allowed to log on to?", choices: ["General tab","Account tab","Organization tab","Sessions tab"], answer: 1, explanation: "Workstation logon restrictions are set on the Account tab."},
+  {question: "In a full-duplex Ethernet network, if two devices send data simultaneously, what happens?", choices: ["A collision occurs","Data is transmitted without collision","The network shuts down","Only one device can send at a time"], answer: 1, explanation: "Full-duplex allows simultaneous send and receive without collisions."},
+  {question: "Which protocol is used to automatically obtain an IP address on a network?", choices: ["ICMP","DHCP","DNS","ARP"], answer: 1, explanation: "DHCP assigns IP addresses automatically."},
+  {question: "In networking, what is ARP used for?", choices: ["Finding a device's MAC address from its IP address","Redirecting packets between networks","Translating URLs to IPs","Sequencing data packets"], answer: 0, explanation: "ARP resolves IP addresses to MAC addresses on the local network."},
+  {question: "What is the main role of DNS in an Active Directory domain?", choices: ["Assigning IP addresses","Mapping domain names to IP addresses and locating domain controllers","Preventing unauthorized logons","Managing AD user accounts"], answer: 1, explanation: "DNS maps names to IPs and helps locate domain controllers and AD services."},
+
+  {question: "Which of the following is a common network layer protocol?", choices: ["TCP","UDP","IP","HTTP"], answer: 2, explanation: "IP is the primary Network layer protocol."},
+  {question: "Which AD object is used to group computer and user accounts for applying permissions?", choices: ["OU","Domain","Security Group","Forest"], answer: 2, explanation: "Security groups collect users and computers for permission assignments."},
+  {question: "When should you join a Windows workstation to a domain rather than a workgroup?", choices: ["When managing a single computer","When centralized user management and domain resources are needed","When using a Linux server","When the network has no DNS server"], answer: 1, explanation: "Join a domain when centralized management and domain resources are required."},
+  {question: "Which protocol would you use to obtain an IP address from a DHCP server?", choices: ["ICMP","DHCP","DNS","ARP"], answer: 1, explanation: "DHCP is used to obtain IP configuration from a DHCP server."},
+  {question: "What does DNS stand for and what is its purpose in an AD domain?", choices: ["Domain Name Service; maps domain names to IP addresses","Data Network Service; routes packets in a domain","Dynamic Network System; manages dynamic IP assignments","Domain Naming Service; stores user credentials"], answer: 0, explanation: "DNS maps hostnames to IP addresses and assists AD in locating domain controllers."},
+  {question: "What is the function of the 'Default Gateway' in IP networks?", choices: ["It assigns IP addresses to clients","It is the router that forwards traffic from the local network to other networks","It encrypts traffic for security","It hosts internal DNS records"], answer: 1, explanation: "The default gateway forwards traffic from the local network to external networks."},
+  {question: "What is the role of ARP in a LAN?", choices: ["Converting IP addresses to MAC addresses","Routing packets between subnets","Authenticating AD users","Synchronizing time with a server"], answer: 0, explanation: "ARP converts IPs to MAC addresses on the same LAN."},
+  {question: "Which command can be used to test network connectivity to another host?", choices: ["ipconfig","nslookup","ping","netstat"], answer: 2, explanation: "ping sends ICMP echo requests to check connectivity."},
+  {question: "What is the purpose of installing the Active Directory Domain Services role on a server?", choices: ["To create file shares","To enable the server to act as a Domain Controller","To configure routing tables","To deploy web applications"], answer: 1, explanation: "Installing AD DS allows promoting a server to a Domain Controller."},
+  {question: "Which tab in a user account's properties contains telephone contact information?", choices: ["General","Telephones","Organization","Account"], answer: 1, explanation: "The Telephones tab stores phone contact fields."},
+  {question: "In the ADUC interface, which container do new user accounts appear in by default?", choices: ["Domain Controllers","Computers","Users","Organizational Units"], answer: 2, explanation: "New users appear in the 'Users' container by default."},
+  {question: "Which of the following can be linked to an OU in Active Directory?", choices: ["Only local computer policies","Group Policy Objects","Only user accounts","Network drives"], answer: 1, explanation: "GPOs can be linked to OUs to apply policies to their objects."},
+  {question: "What mechanism does the transport layer use to ensure data integrity (delivery without errors)?", choices: ["Parity bits","Checksums and acknowledgments","Packet routing","Encryption"], answer: 1, explanation: "Transport protocols use checksums and acknowledgments to ensure integrity."},
+  {question: "Which service is responsible for assigning IP addresses dynamically to clients on a network?", choices: ["DNS","WINS","DHCP","Active Directory"], answer: 2, explanation: "DHCP dynamically assigns IP addresses and related settings."},
+  {question: "What does the 'memberOf' attribute of an AD user account represent?", choices: ["The OU containing the user","The groups to which the user belongs","The user's login history","The user's password policies"], answer: 1, explanation: "'memberOf' lists the groups the user is a member of."},
+  {question: "What is Active Directory Sites and Services used for?", choices: ["Managing user accounts","Configuring DHCP scopes","Defining physical network locations and replication settings","Editing GPOs"], answer: 2, explanation: "Sites and Services define physical sites and control AD replication topology."},
+  {question: "If a client cannot find a domain controller, which service issue might be to blame?", choices: ["Missing DHCP server","Incorrect DNS settings","Firewall blocking RDP","Disabled network adapter"], answer: 1, explanation: "Incorrect DNS settings can prevent clients from locating domain controllers."},
+  {question: "What is the effect of linking a GPO to an OU?", choices: ["Only that OU's users and computers are affected by the GPO","All OUs above it in the hierarchy receive the GPO","It disables the GPO","It creates a new OU under it"], answer: 0, explanation: "Linking a GPO affects the objects in that OU and its child OUs."},
+  {question: "Where would you configure a logon script for users via Group Policy?", choices: ["Computer Configuration → Administrative Templates","User Configuration → Windows Settings → Scripts (Logon/Logoff)","User Configuration → Software Settings","Computer Configuration → Windows Settings → Security"], answer: 1, explanation: "Logon scripts are set under User Configuration → Windows Settings → Scripts."}
+];
+
+/* Persistence keys and state */
+const LS_KEYS = {
+  ORDER: 'ml_quiz_order_v2',
+  CURRENT: 'ml_quiz_current_v2',
+  CHECKPOINT: 'ml_quiz_checkpoint_v2',
+  STREAK: 'ml_quiz_streak_v2',
+  COMPLETED: 'ml_quiz_completed_v2'
+};
+
+let order = [];
+let current = 0;
+let checkpoint = 0;
+let streak = 0;
+let completed = 0;
+
+const el = {
+  qnum: document.getElementById('qnum'),
+  question: document.getElementById('question'),
+  choices: document.getElementById('choices'),
+  progressBar: document.getElementById('progressBar'),
+  checkpointLabel: document.getElementById('checkpointLabel'),
+  totalCount: document.getElementById('totalCount'),
+  streak: document.getElementById('streak'),
+  completed: document.getElementById('completed'),
+  explain: document.getElementById('explain'),
+  messageArea: document.getElementById('messageArea'),
+  showAnswerBtn: document.getElementById('showAnswerBtn'),
+  resetBtn: document.getElementById('resetBtn')
+};
+
+function saveState(){
+  localStorage.setItem(LS_KEYS.ORDER, JSON.stringify(order));
+  localStorage.setItem(LS_KEYS.CURRENT, String(current));
+  localStorage.setItem(LS_KEYS.CHECKPOINT, String(checkpoint));
+  localStorage.setItem(LS_KEYS.STREAK, String(streak));
+  localStorage.setItem(LS_KEYS.COMPLETED, String(completed));
+}
+function loadState(){
+  try{
+    const o = localStorage.getItem(LS_KEYS.ORDER);
+    if(o) order = JSON.parse(o);
+    const c = parseInt(localStorage.getItem(LS_KEYS.CURRENT));
+    if(!Number.isNaN(c)) current = c;
+    const cp = parseInt(localStorage.getItem(LS_KEYS.CHECKPOINT));
+    if(!Number.isNaN(cp)) checkpoint = cp;
+    const s = parseInt(localStorage.getItem(LS_KEYS.STREAK));
+    if(!Number.isNaN(s)) streak = s;
+    const comp = parseInt(localStorage.getItem(LS_KEYS.COMPLETED));
+    if(!Number.isNaN(comp)) completed = comp;
+  }catch(e){
+    order = [];
+    current = 0; checkpoint = 0; streak = 0; completed = 0;
+  }
+}
+function shuffleArray(a){
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+}
+function ensureOrder(){
+  if(!order || order.length !== questions.length){
+    order = questions.map((_,i)=>i);
+    shuffleArray(order);
+    current = 0; checkpoint = 0; streak = 0; completed = 0;
+    saveState();
+  }
+}
+
+function render(){
+  const N = order.length;
+  el.totalCount.textContent = N;
+  el.checkpointLabel.textContent = checkpoint;
+  el.streak.textContent = streak;
+  el.completed.textContent = completed;
+  const pct = Math.round((current/N)*100);
+  el.progressBar.style.width = pct + '%';
+
+  if(current >= N){
+    el.qnum.textContent = `Completed ${N}/${N}`;
+    el.question.textContent = "All questions answered correctly in sequence. Use Reset to start again.";
+    el.choices.innerHTML = '';
+    el.explain.style.display = 'block';
+    el.explain.textContent = 'You finished the loop.';
+    showMessage('Completed full set.', true);
+    return;
+  }
+
+  const idx = order[current];
+  const q = questions[idx];
+  el.qnum.textContent = `Q ${current+1} / ${N}`;
+  el.question.textContent = q.question;
+
+  el.choices.innerHTML = '';
+  el.explain.style.display = 'none';
+  el.explain.textContent = '';
+  el.messageArea.innerHTML = '';
+
+  q.choices.forEach((c,i)=>{
+    const b = document.createElement('button');
+    b.className = 'choice';
+    b.type = 'button';
+    b.textContent = c;
+    b.dataset.index = i;
+    b.addEventListener('click', onChoiceClick);
+    el.choices.appendChild(b);
+  });
+}
+
+function showMessage(text, ok=true){
+  el.messageArea.innerHTML = `<div class="msg ${ok? 'ok':'fail'}">${text}</div>`;
+}
+
+function onChoiceClick(e){
+  const btn = e.currentTarget;
+  const chosen = Number(btn.dataset.index);
+  Array.from(el.choices.children).forEach(c=>c.classList.add('disabled'));
+  const q = questions[order[current]];
+  const correct = q.answer === chosen;
+
+  if(correct){
+    btn.classList.add('correct');
+    streak++;
+    el.explain.style.display = 'block';
+    el.explain.textContent = q.explanation || '';
+    current++;
+    if((current > 0) && (current % 10 === 0)){
+      checkpoint = current;
+      showMessage(`Checkpoint reached at question ${checkpoint}.`, true);
+    } else {
+      showMessage('Correct. Advancing.', true);
+    }
+    if(current >= order.length){
+      completed = order.length;
+      saveState();
+      render();
+      return;
+    }
+    saveState();
+    setTimeout(()=>{ render(); }, 600);
+  } else {
+    btn.classList.add('wrong');
+    const correctBtn = Array.from(el.choices.children).find(c=>Number(c.dataset.index) === q.answer);
+    if(correctBtn) correctBtn.classList.add('correct');
+    el.explain.style.display = 'block';
+    el.explain.textContent = q.explanation || '';
+    showMessage(`Wrong. Returning to checkpoint at question ${checkpoint+1}.`, false);
+    current = checkpoint;
+    streak = 0;
+    saveState();
+    setTimeout(()=>{ render(); }, 900);
+  }
+}
+
+el.showAnswerBtn.addEventListener('click', ()=>{
+  if(current >= order.length) return;
+  const q = questions[order[current]];
+  el.explain.style.display = 'block';
+  el.explain.textContent = `Answer: ${q.choices[q.answer]}\n\n${q.explanation || ''}`;
+});
+el.resetBtn.addEventListener('click', ()=>{
+  if(!confirm('Reset progress and reshuffle questions?')) return;
+  order = questions.map((_,i)=>i);
+  shuffleArray(order);
+  current = 0; checkpoint = 0; streak = 0; completed = 0;
+  saveState();
+  render();
+});
+
+(function init(){
+  loadState();
+  ensureOrder();
+  render();
+})();
+</script>
+</body>
+</html>
